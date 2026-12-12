@@ -115,6 +115,7 @@ svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 .hours b{display:block;font-size:16px;font-weight:600}
 .hours .w{font-size:11.5px;color:var(--mute);display:flex;align-items:center;justify-content:center;gap:2px;margin-top:3px}
 .hours .w svg{width:11px;height:11px;stroke:currentColor;stroke-width:2.4}
+.hours .rh{font-size:11.5px;color:rgba(160,215,255,.85);display:flex;align-items:center;justify-content:center;gap:2px;margin-top:2px}.hours .rh svg{width:9px;height:9px}
 .hours .pp{font-size:11.5px;color:#64d2ff;min-height:16px}
 .mt{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
 .mt td{padding:7px 0;border-top:.5px solid var(--line)}
@@ -576,7 +577,7 @@ updETA();setInterval(updETA,60000);
 
 // ---------- weather (Open-Meteo multi-model, cached) ----------
 const MODELS=['ecmwf_ifs','icon_seamless','ukmo_seamless','meteofrance_seamless'],MN={ecmwf_ifs:'ECMWF',icon_seamless:'ICON (Alemania)',ukmo_seamless:'UKMO (Reino Unido)',meteofrance_seamless:'Météo-France'};
-const WX_URL='https://api.open-meteo.com/v1/forecast?latitude=28.2166&longitude=-16.6118&elevation=2700&hourly=temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,freezing_level_height,is_day&models='+MODELS.join(',')+'&timezone=Atlantic%2FCanary&forecast_days=3&wind_speed_unit=kmh';
+const WX_URL='https://api.open-meteo.com/v1/forecast?latitude=28.2166&longitude=-16.6118&elevation=2700&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,freezing_level_height,is_day&models='+MODELS.join(',')+'&timezone=Atlantic%2FCanary&forecast_days=3&wind_speed_unit=kmh';
 const AEMET='https://www.aemet.es/documentos/es/eltiempo/prediccion/montana/boletin_montana/BM_Teide.pdf';
 let WX=ls.get('wx3',null);
 // weather: automatic when there is connection (every 30 min at most), or on demand with the button; 3 tries with timeout for weak coverage
@@ -584,7 +585,8 @@ let wxBusy=false;
 async function getWx(){for(let k=0;k<3;k++){const ac=new AbortController(),to=setTimeout(()=>ac.abort(),12000+k*6000);
  try{const r=await fetch(WX_URL,{cache:'no-store',signal:ac.signal});if(r.ok){const j=await r.json();clearTimeout(to);if(j.hourly)return j}}catch(_){}clearTimeout(to);
  if(k<2)await new Promise(r=>setTimeout(r,2500*(k+1)))}return null}
-async function loadWx(force){if(wxBusy)return;if(!force&&(!navigator.onLine||(WX&&Date.now()-WX.at<30*60000)))return;
+async function loadWx(force){if(wxBusy)return;const hasRH=WX&&WX.j&&WX.j.hourly&&Object.keys(WX.j.hourly).some(k=>k.startsWith('relative_humidity_2m'));
+ if(!force&&(!navigator.onLine||(WX&&hasRH&&Date.now()-WX.at<30*60000)))return;
  wxBusy=true;wxBtn();const j=await getWx();wxBusy=false;
  if(j){WX={at:Date.now(),j};ls.set('wx3',WX);setPill();if(force)toast('Previsión actualizada')}else if(force)toast('Sin cobertura suficiente. Prueba otra vez cuando tengas algo de señal');
  if(tab==='tiempo')renderWx();else wxBtn()}
@@ -594,6 +596,7 @@ const wxWhen=at=>{const d=new Date(at),day=x=>new Date(x).toLocaleDateString('es
 const upBtn=()=>`<button class="btn wxUp" id="wxUp">${IC.refresh}<span>Actualizar previsión</span></button>`;
 // times come as Canary local time (UTC+0 in winter, +1 in summer)
 const tOf=s=>{const d=new Date(s+':00Z');const off=new Date(s+':00Z').toLocaleString('en-GB',{timeZone:'Atlantic/Canary',hour:'2-digit',hour12:false});const diff=((+off-d.getUTCHours())+24)%24;return +d-diff*3600e3};
+const DROP='<svg viewBox="0 0 24 24"><path d="M12 3.5c3 4 5.5 7 5.5 10a5.5 5.5 0 0 1-11 0c0-3 2.5-6 5.5-10z" fill="currentColor" stroke="none"/></svg>';
 const gv=(h,v,m,i)=>{const a=h[v+'_'+m]||h[v];return a?a[i]:null};
 const pick=(h,v,i)=>{for(const m of MODELS){const x=gv(h,v,m,i);if(x!=null)return x}return null};
 const WI=(c,day)=>{const s='<circle cx="32" cy="32" r="11" fill="#ffd60a"/><g stroke="#ffd60a" stroke-width="3.5" stroke-linecap="round">'+[0,45,90,135,180,225,270,315].map(a=>`<path d="M${(32+Math.cos(a*R)*17).toFixed(1)} ${(32+Math.sin(a*R)*17).toFixed(1)}L${(32+Math.cos(a*R)*22).toFixed(1)} ${(32+Math.sin(a*R)*22).toFixed(1)}"/>`).join('')+'</g>',
@@ -628,11 +631,18 @@ function renderWx0(){const el=$('p-tiempo');const aem=`<a class="btn" href="${AE
  if(pmax>=1)al.push(['',`Algún modelo prevé precipitación (${fmt(pmax,1)} mm en 24 h). Revisa el boletín de AEMET.`]);
  if(hi-lo>=4)al.push(['',`Los modelos no coinciden (diferencia de ${fmt(Math.round(hi-lo))} °C): planifica para el escenario más frío.`]);
  const fz=pick(h,'freezing_level_height',i0);
+ // humidity and dew/frost risk tonight (wet or frozen sleeping bag)
+ const rhN=nightI.map(i=>pick(h,'relative_humidity_2m',i)).filter(x=>x!=null),rhMax=rhN.length?Math.max(...rhN):null;
+ const spr=nightI.map(i=>{const t=pick(h,'temperature_2m',i),d=pick(h,'dew_point_2m',i);return t!=null&&d!=null?t-d:null}).filter(x=>x!=null),sprMin=spr.length?Math.min(...spr):null;
+ const wN=nightI.map(i=>pick(h,'wind_speed_10m',i)).filter(x=>x!=null),wAvg=wN.length?wN.reduce((a,b)=>a+b,0)/wN.length:null;
+ if(sprMin!=null&&rhMax!=null&&(sprMin<=2.5||rhMax>=90)){const cold=lo<=0.5,calm=wAvg!=null&&wAvg<15;
+  al.push(['',`${cold?'Probable escarcha':'Probable rocío'} esta noche (humedad hasta ${Math.round(rhMax)} %${calm?', poco viento':''}): el saco puede amanecer ${cold?'helado':'mojado'}. Lleva funda de vivac o vivac bajo techo de roca.`])}
+ const rh0=pick(h,'relative_humidity_2m',i0),td0=pick(h,'dew_point_2m',i0);
  el.innerHTML=`<div class="card"><h3><span>Guajara · 2.700 m</span><em>${agoT}</em></h3>
- <div class="wNow">${WI(pick(h,'weather_code',i0),isDay(i0))}<div class="t">${fmt(Math.round(pick(h,'temperature_2m',i0)))}°</div><div class="d">${WTXT(pick(h,'weather_code',i0))}<br>Sensación ${fmt(Math.round(pick(h,'apparent_temperature',i0)))}°<br>Viento ${card(pick(h,'wind_direction_10m',i0))} ${Math.round(pick(h,'wind_speed_10m',i0))} km/h · rachas ${Math.round(pick(h,'wind_gusts_10m',i0))}</div></div>
- <div class="hours">${hrs.map(i=>{const pr=pick(h,'precipitation',i);return `<div><small>${new Date(T[i]).toLocaleTimeString('es-ES',{hour:'2-digit',timeZone:'Atlantic/Canary'})} h</small>${WI(pick(h,'weather_code',i),isDay(i))}<b>${fmt(Math.round(pick(h,'temperature_2m',i)))}°</b><div class="w">${arr(pick(h,'wind_direction_10m',i))}${Math.round(pick(h,'wind_speed_10m',i))}</div><div class="pp">${pr>=.2?fmt(pr,1)+' mm':''}</div></div>`}).join('')}</div>
+ <div class="wNow">${WI(pick(h,'weather_code',i0),isDay(i0))}<div class="t">${fmt(Math.round(pick(h,'temperature_2m',i0)))}°</div><div class="d">${WTXT(pick(h,'weather_code',i0))}<br>Sensación ${fmt(Math.round(pick(h,'apparent_temperature',i0)))}°<br>Viento ${card(pick(h,'wind_direction_10m',i0))} ${Math.round(pick(h,'wind_speed_10m',i0))} km/h · rachas ${Math.round(pick(h,'wind_gusts_10m',i0))}${rh0!=null?`<br>Humedad ${Math.round(rh0)} %${td0!=null?` · rocío ${fmt(Math.round(td0))}°`:''}`:''}</div></div>
+ <div class="hours">${hrs.map(i=>{const pr=pick(h,'precipitation',i);return `<div><small>${new Date(T[i]).toLocaleTimeString('es-ES',{hour:'2-digit',timeZone:'Atlantic/Canary'})} h</small>${WI(pick(h,'weather_code',i),isDay(i))}<b>${fmt(Math.round(pick(h,'temperature_2m',i)))}°</b><div class="w">${arr(pick(h,'wind_direction_10m',i))}${Math.round(pick(h,'wind_speed_10m',i))}</div>${(rh=>rh!=null?`<div class="rh">${DROP}${Math.round(rh)}%</div>`:'')(pick(h,'relative_humidity_2m',i))}<div class="pp">${pr>=.2?fmt(pr,1)+' mm':''}</div></div>`}).join('')}</div>
  ${al.map(a=>`<div class="alert ${a[0]}">${IC.warn}<span>${a[1]}</span></div>`).join('')}${upBtn()}<p class="note" style="margin-top:7px;text-align:center">Última actualización: ${wxWhen(WX.at)}</p></div>
- <div class="card"><h3>Esta noche</h3><div class="big" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div><b>${lo===hi?fmt(Math.round(lo)):fmt(Math.round(lo))+' a '+fmt(Math.round(hi))}°</b><span>Mínima</span></div><div><b>${Math.round(gLo)===Math.round(gHi)?Math.round(gHi):Math.round(gLo)+'–'+Math.round(gHi)}</b><span>Rachas km/h</span></div><div><b>${fz!=null?fmt(Math.round(fz/100)*100):'–'}</b><span>Isoterma 0° (m)</span></div></div></div>
+ <div class="card"><h3>Esta noche</h3><div class="big"${rhMax!=null?'':' style="grid-template-columns:repeat(3,minmax(0,1fr))"'}><div><b>${lo===hi?fmt(Math.round(lo)):fmt(Math.round(lo))+' a '+fmt(Math.round(hi))}°</b><span>Mínima</span></div><div><b>${Math.round(gLo)===Math.round(gHi)?Math.round(gHi):Math.round(gLo)+'–'+Math.round(gHi)}</b><span>Rachas km/h</span></div><div><b>${fz!=null?fmt(Math.round(fz/100)*100)+'<small> m</small>':'–'}</b><span>Isoterma 0°</span></div>${rhMax!=null?`<div><b>${Math.round(rhMax)} %</b><span>Humedad</span></div>`:''}</div></div>
  <div class="card"><h3>Comparación de modelos · próximas 24 h</h3><table class="mt"><tbody>${per.map(x=>`<tr class="${x.m==='ecmwf_ifs'?'pr':''}"><td>${MN[x.m]}</td><td>${fmt(Math.round(x.tmin))}°</td><td>${x.g!=null?Math.round(x.g)+' km/h':'–'}</td></tr>`).join('')}</tbody></table>
  <p class="note" style="margin-top:6px">Mínima de la noche y racha máxima. ECMWF es el modelo de referencia; si los demás difieren mucho, hay incertidumbre.</p></div>
  <div class="card"><h3>Referencia oficial</h3><p>El boletín de montaña del Teide lo redactan los predictores de AEMET: viento a 3.000 m, cota de nieve, isoterma y sensación térmica en Izaña y el Teide.</p>${aem}<p class="note" style="margin-top:6px">Necesita conexión. Ábrelo antes de salir y haz una captura de pantalla.</p></div>
