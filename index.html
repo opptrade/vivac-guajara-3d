@@ -36,6 +36,10 @@ svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 #ctl button{width:46px;height:46px;display:grid;place-items:center;font-size:12.5px;font-weight:700}
 #ctl button+button{border-top:.5px solid var(--line)}
 #ctl button.on{color:var(--acc)}
+/* night mode: everything in dim red to keep night vision; light maps are inverted so the screen stays dark */
+html.night body{filter:grayscale(1) brightness(1.38) contrast(.97)}
+html.night.inv #map canvas{filter:invert(1) brightness(.9) contrast(1.15)}
+html.night::after{content:'';position:fixed;inset:0;background:#ff2b14;mix-blend-mode:multiply;pointer-events:none;z-index:2147483647}
 #north{position:fixed;right:12px;top:calc(var(--st) + 254px);width:46px;height:46px;border-radius:50%;z-index:5;display:grid;place-items:center;opacity:0;pointer-events:none;transition:opacity .25s}
 #north.show{opacity:1;pointer-events:auto}
 #north svg{width:26px;height:26px;stroke:none}
@@ -172,6 +176,7 @@ svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
   <button id="b3d" aria-label="2D o 3D">2D</button>
   <button id="bFit" aria-label="Ver la ruta"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
   <button id="bFly" aria-label="Sobrevolar"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg></button>
+  <button id="bNight" aria-label="Modo noche"><svg viewBox="0 0 24 24"><path d="M20 14.6A8.2 8.2 0 1 1 9.4 4a6.6 6.6 0 0 0 10.6 10.6z"/></svg></button>
 </div>
 <button id="north" class="g" aria-label="Orientar al norte"><svg viewBox="0 0 26 26" id="nIc"><path d="M13 3l4.5 10h-9z" fill="#ff453a"/><path d="M13 23l-4.5-10h9z" fill="rgba(255,255,255,.75)"/></svg></button>
 <div id="layers" class="g">
@@ -418,7 +423,17 @@ const curM=add(el('cur',''),coords[0]);curM.getElement().style.display='none';
 function setLayer(l){layer=l;ls.set('layer2',l);const v=(id,on)=>map.setLayoutProperty(id,'visibility',on?'visible':'none');
  v('sat',l==='sat');v('topo',l==='topo');v('topoShade',l==='topo');v('c20',l!=='topo');v('c100',l!=='topo');
  map.setPaintProperty('c20','line-color',cc(l)[0]);map.setPaintProperty('c100','line-color',cc(l)[1]);
- document.querySelectorAll('#layers button').forEach(b=>b.classList.toggle('on',b.dataset.l===l))}
+ document.querySelectorAll('#layers button').forEach(b=>b.classList.toggle('on',b.dataset.l===l));applyNight()}
+let night=ls.get('night',false),night0=null;
+function applyNight(){const h=document.documentElement,inv=night&&layer!=='sat';h.classList.toggle('night',night);h.classList.toggle('inv',inv);
+ $('bNight').classList.toggle('on',night);const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=night?'#170504':'#0e0d0c';
+ try{if(!map.getLayer('route'))return}catch(_){return}
+ const P=[['route','line-color'],['casing','line-color'],['casing','line-opacity'],['glow','line-color']];
+ if(!night0)night0=P.map(([id,p])=>[id,p,map.getPaintProperty(id,p)]);
+ if(night){const hi=inv?'#000':'#fff',lo=inv?'#fff':'#000';map.setPaintProperty('route','line-color',hi);map.setPaintProperty('casing','line-color',lo);map.setPaintProperty('casing','line-opacity',.85);map.setPaintProperty('glow','line-color',lo)}
+ else night0.forEach(([id,p,v])=>map.setPaintProperty(id,p,v))}
+$('bNight').onclick=()=>{night=!night;ls.set('night',night);applyNight();toast(night?'Modo noche: rojo tenue para no perder la visión nocturna':'Modo noche desactivado')};
+applyNight();map.on('load',applyNight);
 document.querySelectorAll('#layers button').forEach(b=>{b.classList.toggle('on',b.dataset.l===layer);b.onclick=()=>{setLayer(b.dataset.l);$('layers').classList.remove('show')}});
 $('bLay').onclick=e=>{e.stopPropagation();$('layers').classList.toggle('show')};
 map.on('movestart',()=>$('layers').classList.remove('show'));
