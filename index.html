@@ -261,7 +261,7 @@ return maplibregl$1;
 {
 const $=id=>document.getElementById(id);
 const R=Math.PI/180,DEST=[28.216657,-16.61182];
-const fmt=(n,d=0)=>n.toLocaleString('es-ES',{minimumFractionDigits:d,maximumFractionDigits:d});
+const fmt=(n,d=0)=>(+n.toFixed(d)||0).toLocaleString('es-ES',{minimumFractionDigits:d,maximumFractionDigits:d});
 const kmH=m=>m<1000?`${fmt(Math.round(m))}<small>m</small>`:`${fmt(m/1000,1)}<small>km</small>`;
 const km=m=>m<1000?fmt(Math.round(m))+' m':fmt(m/1000,m<10000?2:1)+' km';
 const dur=s=>{s=Math.max(0,Math.round(s/60));const h=Math.floor(s/60),m=s%60;return h?`${h} h ${String(m).padStart(2,'0')} min`:`${m} min`};
