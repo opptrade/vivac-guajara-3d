@@ -1,4 +1,4 @@
-const SHELL='vivac-shell-v2',TILES='tiles-v1';
+const SHELL='vivac-shell-v3',TILES='tiles-v1';
 const FILES=['./','index.html','manifest.webmanifest','icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(SHELL).then(c=>c.addAll(FILES)));self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==SHELL&&x!==TILES).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
